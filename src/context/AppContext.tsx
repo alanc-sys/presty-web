@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   TODAY_AR,
   applyWaterfallToLoan,
@@ -8,7 +8,7 @@ import {
   round2,
   simulateLoanSchedule
 } from '../lib/engines';
-import { clearAuthTokens, setAuthTokens } from '../api/httpClient';
+import { clearAuthTokens, getAccessToken, setAuthTokens } from '../api/httpClient';
 import { prestyApi } from '../api/prestyApi';
 import type {
   CreditProfileView,
@@ -35,6 +35,7 @@ interface AppContextValue {
   role: UserRole;
   setRole: (role: UserRole) => void;
   authenticated: boolean;
+  loadingLive: boolean;
   actorName: string;
   actorSubtitle: string;
   lenderInviteCode: string;
@@ -46,6 +47,7 @@ interface AppContextValue {
   portfolioSummary: PortfolioSummaryView;
   toasts: ToastMessage[];
   notify: (text: string, meta?: string) => void;
+  refreshLiveData: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string, requestedRole: 'BORROWER' | 'LENDER') => Promise<void>;
   enterDemo: (role: 'LENDER' | 'BORROWER') => void;
@@ -294,31 +296,129 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (import.meta.env.VITE_DEMO_MODE as string | undefined) !== 'false'
   );
   const [authenticated, setAuthenticated] = useState<boolean>(true);
+  const [loadingLive, setLoadingLive] = useState<boolean>(false);
   const [role, setRole] = useState<UserRole>('LENDER');
+  const [liveUser, setLiveUser] = useState<{ id: string; fullName: string; email: string } | null>(null);
+  const [livePortfolio, setLivePortfolio] = useState<PortfolioSummaryView | null>(null);
+  const [liveProfiles, setLiveProfiles] = useState<Record<string, CreditProfileView>>({});
+
   const [borrowers, setBorrowers] = useState<LenderBorrowerView[]>(INITIAL_BORROWERS);
   const [loans, setLoans] = useState<LoanView[]>(INITIAL_LOANS);
   const [payments, setPayments] = useState<PaymentView[]>(INITIAL_PAYMENTS);
   const [publicLenders, setPublicLenders] = useState<PublicLenderView[]>(INITIAL_PUBLIC_LENDERS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const activeBorrowerId = 'usr-maria';
 
-  const notify = (text: string, meta?: string) => {
+  const notify = useCallback((text: string, meta?: string) => {
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((prev) => [...prev, { id, text, meta }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3800);
-  };
+  }, []);
 
-  const portfolioSummary = useMemo(() => computePortfolioSummary('lnd-alfa', loans), [loans]);
+  const refreshLiveData = useCallback(async () => {
+    if (demoMode || !getAccessToken()) return;
+    setLoadingLive(true);
+    try {
+      const scope = role === 'BORROWER' ? 'borrower' : 'lender';
+      const rawLoans = await prestyApi.listLoans(scope);
+      const hydratedLoans: LoanView[] = await Promise.all(
+        rawLoans.map(async (l) => {
+          const [installments, ledger] = await Promise.all([
+            prestyApi.getLoanInstallments(l.id).catch(() => []),
+            prestyApi.getLoanLedger(l.id).catch(() => [])
+          ]);
+          return {
+            ...l,
+            disbursedAt: l.disbursedAt ? l.disbursedAt.slice(0, 10) : l.firstDueDate,
+            installments,
+            ledger
+          };
+        })
+      );
+      setLoans(hydratedLoans);
+
+      if (role === 'LENDER' || role === 'ADMIN') {
+        const [summary, rawBorrowers] = await Promise.all([
+          prestyApi.getPortfolioSummary().catch(() => null),
+          prestyApi.listLenderBorrowers().catch(() => [])
+        ]);
+        if (summary) setLivePortfolio(summary);
+        setBorrowers(
+          rawBorrowers.map((rb) => ({
+            borrowerUserId: rb.borrowerUserId,
+            fullName: rb.borrowerProfile?.fullName || 'Usuario Presty',
+            email: rb.borrowerProfile?.email || '',
+            phone: rb.borrowerProfile?.phone || 'Sin teléfono',
+            documentType: rb.borrowerProfile?.documentType || 'DNI',
+            documentNumber: rb.borrowerProfile?.documentNumber || '—',
+            address: rb.borrowerProfile?.address || '—',
+            status: rb.status,
+            origin: rb.origin,
+            creditLimit: rb.creditLimit,
+            blocked: rb.status === 'BLOCKED',
+            blockedReason: rb.blockedReason,
+            externalPaidOffLoans: 0,
+            externalOnTimePaid: 0,
+            externalLatePaid: 0,
+            bcra: {
+              cuitCuil: rb.borrowerProfile?.documentNumber || null,
+              worstSituation: null,
+              totalDebtThousands: null,
+              bouncedChecksCount: 0,
+              entitiesCount: 0,
+              fetchStatus: 'UNAVAILABLE',
+              errorMessage: null,
+              cached: false
+            }
+          }))
+        );
+      } else {
+        const [ownProfile, dir] = await Promise.all([
+          prestyApi.getOwnCreditProfile().catch(() => null),
+          prestyApi.listBridgeDirectory().catch(() => [])
+        ]);
+        if (ownProfile) {
+          setLiveProfiles((prev) => ({ ...prev, [ownProfile.userId]: ownProfile }));
+        }
+        setPublicLenders(
+          dir.map((d) => ({
+            lenderId: d.lenderId,
+            displayName: d.displayName,
+            description: d.description || 'Prestamista aprobado en Presty Bridge.',
+            indicativeRate: `${(d.defaultMonthlyInterestRate * 100).toFixed(1)}% mensual`,
+            minCreditScore: d.minCreditScore ?? 500,
+            allowedFrequencies: d.allowedFrequencies,
+            linked: false
+          }))
+        );
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Error sincronizando con backend Presty', 'Live API');
+    } finally {
+      setLoadingLive(false);
+    }
+  }, [demoMode, role, notify]);
+
+  useEffect(() => {
+    if (!demoMode && authenticated && getAccessToken()) {
+      void refreshLiveData();
+    }
+  }, [demoMode, authenticated, role, refreshLiveData]);
+
+  const portfolioSummary = useMemo(
+    () => (!demoMode && livePortfolio ? livePortfolio : computePortfolioSummary('lnd-alfa', loans)),
+    [demoMode, livePortfolio, loans]
+  );
 
   const login = async (email: string, password: string) => {
     if (!demoMode) {
       const res = await prestyApi.login(email, password);
       setAuthTokens(res.accessToken, res.refreshToken);
       setRole(res.user.role);
+      setLiveUser({ id: res.user.id, fullName: res.user.fullName, email: res.user.email });
       setAuthenticated(true);
-      notify(`Sesión iniciada como ${res.user.fullName}`, 'POST /api/v1/auth/login · JWT HS256');
+      notify(`Sesión live iniciada como ${res.user.fullName}`, 'POST /api/v1/auth/login · JWT HS256');
       return;
     }
     setAuthenticated(true);
@@ -335,8 +435,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await prestyApi.register(email, password, fullName);
       setAuthTokens(res.accessToken, res.refreshToken);
       setRole(res.user.role);
+      setLiveUser({ id: res.user.id, fullName: res.user.fullName, email: res.user.email });
       setAuthenticated(true);
-      notify(`Cuenta creada para ${res.user.fullName}`, 'POST /api/v1/auth/register · 201');
+      notify(`Cuenta creada en backend para ${res.user.fullName}`, 'POST /api/v1/auth/register · 201');
       return;
     }
     setRole(requestedRole);
@@ -348,15 +449,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDemoMode(true);
     setRole(targetRole);
     setAuthenticated(true);
+    setBorrowers(INITIAL_BORROWERS);
+    setLoans(INITIAL_LOANS);
+    setPayments(INITIAL_PAYMENTS);
+    setPublicLenders(INITIAL_PUBLIC_LENDERS);
   };
 
   const logout = () => {
     clearAuthTokens();
+    setLiveUser(null);
+    setLivePortfolio(null);
     setAuthenticated(false);
     notify('Sesión cerrada');
   };
 
   const createLoan: AppContextValue['createLoan'] = (input) => {
+    if (!demoMode) {
+      void prestyApi
+        .createDirectLoan(input)
+        .then(() => {
+          notify(`Préstamo desembolsado por ${formatARS(input.principalAmount)}`, 'POST /api/v1/loans · 201 Live');
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message, 'POST /api/v1/loans'));
+      return;
+    }
+
     const sim = simulateLoanSchedule(
       input.principalAmount,
       input.monthlyInterestRate,
@@ -409,6 +527,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const recordDirectPayment: AppContextValue['recordDirectPayment'] = (loanId, amount, method, referenceCode) => {
+    if (!demoMode) {
+      void prestyApi
+        .recordDirectPayment(loanId, { amount, method, referenceCode, paymentDate: TODAY_AR })
+        .then(() => {
+          notify(`Pago registrado en backend por ${formatARS(amount)}`, `POST /api/v1/loans/${loanId}/payments`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message, 'Error al registrar pago'));
+      return null;
+    }
+
     const loan = loans.find((l) => l.id === loanId);
     if (!loan) return 'Préstamo no encontrado';
     const payId = `PAY-${905 + payments.length}`;
@@ -436,12 +565,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const reportPayment: AppContextValue['reportPayment'] = (loanId, amount, referenceCode) => {
+    if (!demoMode) {
+      void prestyApi
+        .reportPayment(loanId, { amount, method: 'TRANSFER', referenceCode })
+        .then(() => notify('Comprobante enviado al backend para OCR y revisión', `POST /api/v1/loans/${loanId}/payments/report`))
+        .catch((err: Error) => notify(err.message, 'Error reportando pago'));
+      return;
+    }
+
     const payId = `PAY-${905 + payments.length}`;
     setPayments((prev) => [
       {
         id: payId,
         loanId,
-        borrowerUserId: activeBorrowerId,
+        borrowerUserId: 'usr-maria',
         amount,
         method: 'TRANSFER',
         referenceCode,
@@ -455,6 +592,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const confirmPayment = (paymentId: string): string | null => {
+    if (!demoMode) {
+      void prestyApi
+        .confirmPayment(paymentId)
+        .then(() => {
+          notify(`Pago ${paymentId} confirmado en backend`, `POST /api/v1/payments/${paymentId}/confirm`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message, 'Error confirmando pago'));
+      return null;
+    }
+
     const p = payments.find((x) => x.id === paymentId);
     if (!p) return 'Pago no encontrado';
     const loan = loans.find((l) => l.id === p.loanId);
@@ -475,11 +623,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const rejectPayment = (paymentId: string) => {
+    if (!demoMode) {
+      void prestyApi
+        .rejectPayment(paymentId, 'Rechazado por el prestamista')
+        .then(() => notify(`Comprobante ${paymentId} rechazado`, `POST /api/v1/payments/${paymentId}/reject`))
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
     setPayments((prev) => prev.map((x) => (x.id === paymentId ? { ...x, status: 'REJECTED' } : x)));
     notify(`Comprobante ${paymentId} rechazado sin mutar el ledger`, `POST /api/v1/payments/${paymentId}/reject`);
   };
 
   const reversePaymentLifo = (paymentId: string) => {
+    if (!demoMode) {
+      void prestyApi
+        .reversePaymentLifo(paymentId, 'Reversión LIFO desde Presty Web')
+        .then(() => {
+          notify(`Pago ${paymentId} revertido LIFO`, `POST /api/v1/payments/${paymentId}/reverse`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
+
     const payment = payments.find((p) => p.id === paymentId);
     if (!payment || payment.status !== 'CONFIRMED' || !payment.allocations) return;
     const loan = loans.find((l) => l.id === payment.loanId);
@@ -521,6 +687,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyBorrower = (borrowerUserId: string) => {
+    if (!demoMode) {
+      void prestyApi
+        .verifyBorrower(borrowerUserId, 250000)
+        .then(() => {
+          notify('Prestatario verificado en backend', `POST /api/v1/lender/borrowers/${borrowerUserId}/verify`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
     setBorrowers((prev) =>
       prev.map((b) =>
         b.borrowerUserId === borrowerUserId ? { ...b, status: 'ACTIVE', creditLimit: 250000 } : b
@@ -530,10 +706,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleBlockBorrower = (borrowerUserId: string) => {
+    const target = borrowers.find((b) => b.borrowerUserId === borrowerUserId);
+    const nextBlocked = !(target?.blocked);
+    if (!demoMode) {
+      void prestyApi
+        .patchBorrower(borrowerUserId, {
+          blocked: nextBlocked,
+          blockedReason: nextBlocked ? 'Bloqueo preventivo del prestamista' : null
+        })
+        .then(() => {
+          notify('Estado de bloqueo actualizado en backend', `PATCH /api/v1/lender/borrowers/${borrowerUserId}`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
     setBorrowers((prev) =>
       prev.map((b) =>
         b.borrowerUserId === borrowerUserId
-          ? { ...b, blocked: !b.blocked, status: !b.blocked ? 'BLOCKED' : 'ACTIVE', blockedReason: !b.blocked ? 'Bloqueo local del prestamista' : null }
+          ? { ...b, blocked: nextBlocked, status: nextBlocked ? 'BLOCKED' : 'ACTIVE', blockedReason: nextBlocked ? 'Bloqueo local del prestamista' : null }
           : b
       )
     );
@@ -541,15 +732,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const requestBridgeVerification = (lenderId: string) => {
+    if (!demoMode) {
+      void prestyApi
+        .requestBridgeVerification(lenderId)
+        .then(() => {
+          notify('Solicitud Bridge enviada al backend', `POST /api/v1/lenders/${lenderId}/verification-requests`);
+          return refreshLiveData();
+        })
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
     setPublicLenders((prev) => prev.map((pl) => (pl.lenderId === lenderId ? { ...pl, linked: true } : pl)));
     notify('Perfil documental enviado al prestamista para verificación KYC', `POST /api/v1/lenders/${lenderId}/verification-requests`);
   };
 
   const joinByInviteCode = (code: string) => {
+    if (!demoMode) {
+      void prestyApi
+        .joinByInviteCode(code)
+        .then(() => notify(`Solicitud enviada con código ${code}`, 'POST /api/v1/lenders/join-by-code · 201'))
+        .catch((err: Error) => notify(err.message));
+      return;
+    }
     notify(`Solicitud enviada con código ${code}`, 'POST /api/v1/lenders/join-by-code');
   };
 
+  const activeBorrowerId = !demoMode && liveUser ? liveUser.id : 'usr-maria';
+
   const getCreditProfile = (borrowerUserId: string): CreditProfileView => {
+    if (!demoMode && liveProfiles[borrowerUserId]) {
+      return liveProfiles[borrowerUserId];
+    }
     const b = borrowers.find((x) => x.borrowerUserId === borrowerUserId) || borrowers[0];
     return computeCreditProfile(b, loans);
   };
@@ -564,8 +777,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         role,
         setRole,
         authenticated,
-        actorName: role === 'LENDER' ? 'Financiera Alfa' : activeBorrower.fullName,
-        actorSubtitle: role === 'LENDER' ? 'Alan Cruz · LENDER' : `${activeBorrower.documentType} ${activeBorrower.documentNumber}`,
+        loadingLive,
+        actorName: !demoMode && liveUser ? liveUser.fullName : role === 'LENDER' ? 'Financiera Alfa' : activeBorrower.fullName,
+        actorSubtitle: !demoMode && liveUser
+          ? `${liveUser.email} · ${role}`
+          : role === 'LENDER'
+            ? 'Alan Cruz · LENDER'
+            : `${activeBorrower.documentType} ${activeBorrower.documentNumber}`,
         lenderInviteCode: 'PRESTY-ALFA-2026',
         activeBorrowerId,
         borrowers,
@@ -575,6 +793,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         portfolioSummary,
         toasts,
         notify,
+        refreshLiveData,
         login,
         register,
         enterDemo,

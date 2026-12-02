@@ -1,4 +1,4 @@
-import type { ProblemDetail } from '../types/presty';
+import type { AuthResponse, ProblemDetail } from '../types/presty';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
 
@@ -19,6 +19,10 @@ export function getAccessToken(): string | null {
   return localStorage.getItem('presty_access_token');
 }
 
+export function getRefreshToken(): string | null {
+  return localStorage.getItem('presty_refresh_token');
+}
+
 export function setAuthTokens(accessToken: string, refreshToken: string): void {
   localStorage.setItem('presty_access_token', accessToken);
   localStorage.setItem('presty_refresh_token', refreshToken);
@@ -30,10 +34,32 @@ export function clearAuthTokens(): void {
 }
 
 export function generateIdempotencyKey(prefix: string): string {
-  const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const random =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return `${prefix}-${random}`;
+}
+
+async function tryRefreshAccessToken(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ refreshToken })
+    });
+    if (!res.ok) {
+      clearAuthTokens();
+      return false;
+    }
+    const data = (await res.json()) as AuthResponse;
+    setAuthTokens(data.accessToken, data.refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function apiRequest<T>(
@@ -43,6 +69,7 @@ export async function apiRequest<T>(
     body?: unknown;
     idempotentPrefix?: string;
     skipAuth?: boolean;
+    retried?: boolean;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {
@@ -70,12 +97,19 @@ export async function apiRequest<T>(
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined
   });
 
+  if (res.status === 401 && !options.skipAuth && !options.retried) {
+    const refreshed = await tryRefreshAccessToken();
+    if (refreshed) {
+      return apiRequest<T>(path, { ...options, retried: true });
+    }
+  }
+
   if (!res.ok) {
     let problem: ProblemDetail = { status: res.status, detail: res.statusText };
     try {
       problem = (await res.json()) as ProblemDetail;
     } catch {
-      // keep default problem
+      // keep fallback status text
     }
     throw new PrestyApiError(problem);
   }
