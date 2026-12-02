@@ -69,8 +69,8 @@ export function LoansPage() {
 
   return (
     <AppShell
-      title="Préstamos y Libro Mayor"
-      subtitle="Originación con términos congelados, cronograma de cuotas y ledger_entries inmutable"
+      title="Préstamos"
+      subtitle="Seguimiento de operaciones, cronograma de cuotas y movimientos registrados"
       actions={
         <button type="button" className="btn btn-primary" onClick={() => setSearchParams({ new: '1' })}>
           <Plus size={15} /> Simular y Desembolsar
@@ -94,7 +94,7 @@ export function LoansPage() {
             )}
           </div>
           <span className="text-muted" style={{ fontSize: 12.5 }}>
-            Seleccioná una operación para inspeccionar cuotas y libro mayor
+            Seleccioná una operación para inspeccionar cuotas y movimientos
           </span>
         </div>
 
@@ -134,9 +134,9 @@ export function LoansPage() {
                       </div>
                     </td>
                     <td>
-                      <div>{loan.interestType === 'FRENCH_AMORTIZATION' ? 'Francés' : 'Directo Simple'}</div>
+                      <div>{loan.interestType === 'FRENCH_AMORTIZATION' ? 'Sistema Francés' : 'Sistema Directo'}</div>
                       <div className="text-muted mono" style={{ fontSize: 12 }}>
-                        {(loan.monthlyInterestRate * 100).toFixed(1)}% mens. · {loan.frequency}
+                        {(loan.monthlyInterestRate * 100).toFixed(1)}% mensual
                       </div>
                     </td>
                     <td className="text-right mono">{formatARS(loan.principalAmount)}</td>
@@ -154,7 +154,7 @@ export function LoansPage() {
       <Drawer
         open={Boolean(selectedLoan)}
         title={selectedLoan ? `Operación ${selectedLoan.id}` : ''}
-        subtitle={selectedLoan ? `Desembolsada el ${selectedLoan.disbursedAt} · GET /api/v1/loans/${selectedLoan.id}/ledger` : ''}
+        subtitle={selectedLoan ? `Desembolsada el ${selectedLoan.disbursedAt} · Historial contable inmutable` : ''}
         onClose={() => setSearchParams({})}
         footer={
           <button type="button" className="btn btn-secondary" onClick={() => setSearchParams({})}>
@@ -200,12 +200,12 @@ export function LoansPage() {
             </div>
 
             <div>
-              <h3 className="card-title" style={{ marginBottom: 8 }}>Libro Mayor Inmutable (ledger_entries)</h3>
+              <h3 className="card-title" style={{ marginBottom: 8 }}>Historial de Movimientos</h3>
               <div className="table-scroll" style={{ border: '1px solid var(--outline-variant)', borderRadius: 10 }}>
                 <table>
                   <thead>
                     <tr>
-                      <th>Asiento</th>
+                      <th>Movimiento</th>
                       <th className="text-right">Monto</th>
                       <th className="text-right">Saldo</th>
                     </tr>
@@ -214,8 +214,8 @@ export function LoansPage() {
                     {selectedLoan.ledger.map((e) => (
                       <tr key={e.id}>
                         <td>
-                          <div className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>{e.entryType}</div>
-                          <div className="text-muted" style={{ fontSize: 11.5 }}>{e.createdAt} · {e.notes}</div>
+                          <div style={{ fontSize: 12.5, fontWeight: 600 }}>{e.notes}</div>
+                          <div className="text-muted mono" style={{ fontSize: 11.5 }}>{e.createdAt}</div>
                         </td>
                         <td className={`text-right mono ${e.amount < 0 ? 'text-emerald' : ''}`}>
                           {e.amount > 0 ? '+' : ''}{formatARS(e.amount)}
@@ -231,11 +231,11 @@ export function LoansPage() {
         )}
       </Drawer>
 
-      {/* Simulator & New Loan Drawer (Stitch screen db27ceb8) */}
+      {/* Simulator & New Loan Drawer */}
       <Drawer
         open={showNewDrawer}
         title="Simulador y Nuevo Préstamo"
-        subtitle="POST /api/v1/loans/simulate & POST /api/v1/loans (Idempotency-Key)"
+        subtitle="Calculá el cronograma exacto y desembolsá con condiciones congeladas"
         onClose={() => setSearchParams({})}
         footer={
           <>
@@ -265,7 +265,7 @@ export function LoansPage() {
             </select>
             {selectedBorrowerProfile && (
               <div style={{ fontSize: 12, marginTop: 4 }} className="text-muted">
-                Score Presty: <strong className="mono text-emerald">{selectedBorrowerProfile.internalScore} ({selectedBorrowerProfile.riskBand})</strong>
+                Score Presty: <strong className="mono text-emerald">{selectedBorrowerProfile.internalScore} / 1000</strong>
               </div>
             )}
           </div>
@@ -305,8 +305,8 @@ export function LoansPage() {
               value={interestType}
               onChange={(e) => setInterestType(e.target.value as InterestType)}
             >
-              <option value="FRENCH_AMORTIZATION">FRENCH_AMORTIZATION (Francés)</option>
-              <option value="FLAT_SIMPLE">FLAT_SIMPLE (Directo)</option>
+              <option value="FRENCH_AMORTIZATION">Sistema Francés (cuota fija)</option>
+              <option value="FLAT_SIMPLE">Sistema Directo (interés lineal)</option>
             </select>
           </div>
 
@@ -318,9 +318,9 @@ export function LoansPage() {
               value={frequency}
               onChange={(e) => setFrequency(e.target.value as PaymentFrequency)}
             >
-              <option value="MONTHLY">MONTHLY (/1)</option>
-              <option value="BIWEEKLY">BIWEEKLY (/2)</option>
-              <option value="WEEKLY">WEEKLY (/4)</option>
+              <option value="MONTHLY">Mensual</option>
+              <option value="BIWEEKLY">Quincenal</option>
+              <option value="WEEKLY">Semanal</option>
             </select>
           </div>
 

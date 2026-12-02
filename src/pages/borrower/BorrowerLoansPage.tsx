@@ -154,7 +154,7 @@ export function BorrowerLoansPage() {
       <Drawer
         open={Boolean(reportLoanId)}
         title={`Reportar Pago · ${reportLoanId || ''}`}
-        subtitle="POST /api/v1/loans/{id}/payments/report · Análisis OCR asíncrono"
+        subtitle="Subí los datos de tu transferencia para acelerar la confirmación"
         onClose={() => setReportLoanId(null)}
         footer={
           <>

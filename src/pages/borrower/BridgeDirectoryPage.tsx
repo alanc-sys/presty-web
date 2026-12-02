@@ -16,7 +16,7 @@ export function BridgeDirectoryPage() {
   return (
     <AppShell
       title="Directorio Bridge"
-      subtitle="GET /api/v1/lenders/directory · Prestamistas aprobados opt-in o acceso por código de invitación"
+      subtitle="Explorá prestamistas verificados o vinculate en un paso con un código de invitación"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
         <section className="card">

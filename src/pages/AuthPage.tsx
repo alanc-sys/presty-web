@@ -58,17 +58,17 @@ export function AuthPage() {
             Crédito personal con reglas claras, cuentas exactas y reputación real.
           </h1>
           <p style={{ color: '#bec6e0', fontSize: 15, margin: 0 }}>
-            Autenticación stateless JWT HS256 con revocación instantánea, perfil documental reutilizable y
-            conciliación contable en pesos argentinos (ARS).
+            Gestioná tus préstamos en pesos argentinos (ARS) con historial inmutable, perfil verificado
+            reutilizable y seguimiento transparente para ambas partes.
           </p>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, color: '#dae2fd' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={16} color="#6cf8bb" /> Libro mayor inmutable (append-only)
+            <ShieldCheck size={16} color="#6cf8bb" /> Historial de cuotas y pagos sin alteraciones
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={16} color="#6cf8bb" /> Score crediticio transparente 0–1000 + caché BCRA
+            <ShieldCheck size={16} color="#6cf8bb" /> Score crediticio transparente 0–1000 + BCRA
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldCheck size={16} color="#6cf8bb" /> Privacidad estricta por vínculo prestamista-prestatario

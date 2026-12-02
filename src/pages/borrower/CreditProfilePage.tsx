@@ -9,8 +9,8 @@ export function CreditProfilePage() {
 
   return (
     <AppShell
-      title="Mi Perfil Crediticio"
-      subtitle="GET /api/v1/credit-profiles/me · Puntaje interno determinístico 0–1000 + BCRA en caché"
+      title="Mi Pasaporte Crediticio"
+      subtitle="Tu reputación de cumplimiento (0–1000) y consulta externa BCRA en un solo lugar"
     >
       <div className="equal-col">
         <section className="card">

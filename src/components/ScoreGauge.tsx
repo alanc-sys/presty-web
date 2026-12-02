@@ -108,7 +108,7 @@ export function BcraCard({ profile }: { profile: CreditProfileView }) {
   }
   return (
     <div className="alert alert-warning">
-      <strong>BCRA {b.fetchStatus}:</strong> {b.errorMessage || 'Integración externa no disponible.'} El perfil responde HTTP 200 y el puntaje interno ({profile.internalScore}) permanece inalterado.
+      <strong>Consulta BCRA sin datos:</strong> {b.errorMessage || 'El servicio externo no se encuentra disponible en este momento.'} Tu puntaje interno Presty ({profile.internalScore}) sigue disponible y no se ve afectado.
     </div>
   );
 }

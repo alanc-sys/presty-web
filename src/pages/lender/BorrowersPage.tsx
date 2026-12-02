@@ -36,9 +36,9 @@ export function BorrowersPage() {
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Cartera de Prestatarios ({borrowers.length})</h2>
+            <h2 className="card-title">Cartera de Clientes ({borrowers.length})</h2>
             <div className="card-sub">
-              Privacidad estricta: solo podés ver perfiles documentales y crediticios de usuarios con vínculo en lender_borrowers
+              Privacidad por vínculo: solo ves la documentación y reputación de personas vinculadas a tu cartera
             </div>
           </div>
         </div>
@@ -93,7 +93,7 @@ export function BorrowersPage() {
                             className="btn btn-emerald btn-sm"
                             onClick={() => verifyBorrower(b.borrowerUserId)}
                           >
-                            Aprobar KYC
+                            Aprobar Cliente
                           </button>
                         ) : (
                           <>
@@ -126,7 +126,7 @@ export function BorrowersPage() {
       <Drawer
         open={Boolean(selectedBorrower && selectedProfile)}
         title={selectedBorrower?.fullName || ''}
-        subtitle={selectedBorrower ? `GET /api/v1/credit-profiles/${selectedBorrower.borrowerUserId} · Sin identidades de terceros` : ''}
+        subtitle="Perfil documental verificado y reputación crediticia consolidada"
         onClose={() => setSelectedUserId(null)}
         footer={
           <button type="button" className="btn btn-secondary" onClick={() => setSelectedUserId(null)}>

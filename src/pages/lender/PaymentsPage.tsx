@@ -61,8 +61,8 @@ export function PaymentsPage() {
 
   return (
     <AppShell
-      title="Pagos y Revisión OCR"
-      subtitle="Waterfall determinístico (Punitorios → Interés → Capital), protección 422 y reversión LIFO"
+      title="Pagos y Comprobantes"
+      subtitle="Confirmación asistida por lectura inteligente y aplicación ordenada a punitorios, interés y capital"
       actions={
         openLoans.length > 0 && (
           <button type="button" className="btn btn-primary" onClick={openDirectModal}>
@@ -76,7 +76,7 @@ export function PaymentsPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Comprobantes Reportados por Confirmar ({pending.length})</h2>
-              <div className="card-sub">Asistencia OCR asíncrona (`payment_receipt_analyses`) — el prestamista confirma</div>
+              <div className="card-sub">La lectura OCR te ayuda a validar cada transferencia antes de confirmarla</div>
             </div>
           </div>
 
@@ -102,17 +102,17 @@ export function PaymentsPage() {
                         <StatusBadge status={p.status} />
                       </div>
                       <div style={{ marginTop: 6, fontSize: 13 }}>
-                        Reportado: <strong className="mono">{formatARS(p.amount)}</strong> · {p.method} · Ref{' '}
+                        Reportado: <strong className="mono">{formatARS(p.amount)}</strong> · Transferencia · Ref{' '}
                         <span className="mono">{p.referenceCode}</span> · {p.reportedAt}
                       </div>
                       {p.ocr && (
                         <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           <span className={`badge ${p.ocr.amountMatches ? 'badge-emerald' : 'badge-warning'}`}>
-                            OCR: {p.ocr.extractedAmount !== null ? formatARS(p.ocr.extractedAmount) : 'N/A'} (
-                            {Math.round((p.ocr.confidenceScore || 0) * 100)}% conf.)
+                            Comprobante verificado: {p.ocr.extractedAmount !== null ? formatARS(p.ocr.extractedAmount) : 'N/A'} (
+                            {Math.round((p.ocr.confidenceScore || 0) * 100)}% confianza)
                           </span>
                           <span className="badge badge-neutral">Destino: {p.ocr.extractedDestination}</span>
-                          <span className="badge badge-emerald">Sin referencia duplicada</span>
+                          <span className="badge badge-emerald">Referencia única</span>
                         </div>
                       )}
                     </div>
@@ -122,7 +122,7 @@ export function PaymentsPage() {
                         Rechazar
                       </button>
                       <button type="button" className="btn btn-emerald btn-sm" onClick={() => confirmPayment(p.id)}>
-                        Confirmar y aplicar Waterfall
+                        Confirmar Pago
                       </button>
                     </div>
                   </div>
@@ -136,7 +136,7 @@ export function PaymentsPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Historial de Pagos</h2>
-              <div className="card-sub">Solo el último pago confirmado de cada préstamo admite reversión LIFO</div>
+              <div className="card-sub">Si necesitás corregir un error, podés revertir el último pago confirmado de cada préstamo</div>
             </div>
           </div>
 
@@ -173,7 +173,7 @@ export function PaymentsPage() {
                             className="btn btn-danger-soft btn-sm"
                             onClick={() => reversePaymentLifo(p.id)}
                           >
-                            Revertir LIFO
+                            Revertir último pago
                           </button>
                         ) : (
                           <span className="text-muted">—</span>
@@ -191,7 +191,7 @@ export function PaymentsPage() {
       <Drawer
         open={directOpen}
         title="Registrar Pago Directo"
-        subtitle="POST /api/v1/loans/{id}/payments · SELECT FOR UPDATE + Idempotency-Key"
+        subtitle="El monto se aplica automáticamente a punitorios, intereses y capital"
         onClose={() => setDirectOpen(false)}
         footer={
           <>
@@ -199,7 +199,7 @@ export function PaymentsPage() {
               Cancelar
             </button>
             <button type="button" className="btn btn-primary" onClick={handleDirectSubmit}>
-              Aplicar Waterfall
+              Confirmar Cobro
             </button>
           </>
         }
@@ -228,7 +228,7 @@ export function PaymentsPage() {
           </div>
 
           <div className="field full">
-            <label htmlFor="dp-amount">Monto recibido (ARS) — Payoff exacto: {formatARS(targetPayoff)}</label>
+            <label htmlFor="dp-amount">Monto recibido (ARS) — Saldo total para cancelar: {formatARS(targetPayoff)}</label>
             <input
               id="dp-amount"
               type="number"
@@ -263,8 +263,8 @@ export function PaymentsPage() {
 
         {(errorMsg || amount > targetPayoff) && (
           <div className="alert alert-error">
-            <strong>HTTP 422 OVERPAYMENT_NOT_ALLOWED:</strong>{' '}
-            {errorMsg || `El monto supera el saldo cancelatorio exacto (${formatARS(targetPayoff)}).`}
+            <strong>El monto supera el saldo total:</strong>{' '}
+            {errorMsg || `El máximo que podés cobrar para cancelar este préstamo es ${formatARS(targetPayoff)}.`}
           </div>
         )}
       </Drawer>

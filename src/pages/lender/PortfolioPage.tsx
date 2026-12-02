@@ -32,8 +32,8 @@ export function PortfolioPage() {
 
   return (
     <AppShell
-      title="Portfolio"
-      subtitle={`Resumen conciliado con ledger_entries · Al ${s.asOfDate} (America/Argentina/Buenos_Aires)`}
+      title="Resumen de Cartera"
+      subtitle={`Estado actualizado al ${s.asOfDate} · Moneda ARS`}
       actions={
         <>
           <button
@@ -104,7 +104,7 @@ export function PortfolioPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Próximos Vencimientos y Mora</h2>
-              <div className="card-sub">GET /api/v1/portfolio/upcoming-due?days=45</div>
+              <div className="card-sub">Cuotas abiertas dentro de los próximos 45 días</div>
             </div>
             <Link to="/lender/payments" className="btn btn-secondary btn-sm">Ir a Pagos</Link>
           </div>
@@ -154,7 +154,7 @@ export function PortfolioPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Salud de Cartera y Conciliación</h2>
-              <div className="card-sub">Módulo estrictamente solo lectura (@Transactional(readOnly=true))</div>
+              <div className="card-sub">Control automático de capital, intereses y punitorios</div>
             </div>
           </div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -177,7 +177,7 @@ export function PortfolioPage() {
             </div>
 
             <div className="alert alert-emerald">
-              <strong>Ledger conciliado:</strong> SUM(ledger_entries.amount) coincide exactamente con el saldo abierto de cuotas ({formatARS(s.totalReceivableBalance)}).
+              <strong>Cuentas conciliadas al centavo:</strong> Todos los movimientos registrados coinciden con el saldo pendiente ({formatARS(s.totalReceivableBalance)}).
             </div>
           </div>
         </section>
